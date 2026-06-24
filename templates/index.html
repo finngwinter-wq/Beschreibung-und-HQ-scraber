@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Firmen-Anreicherung &middot; HQ-Land, Beschreibung & Mitarbeiter</title>
+  <style>
+    :root { --blue: #2563eb; --bg: #f1f5f9; --ink: #0f172a; --muted: #64748b; }
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      margin: 0; background: var(--bg); color: var(--ink);
+      display: flex; min-height: 100vh; align-items: flex-start; justify-content: center;
+    }
+    .wrap { width: 100%; max-width: 640px; padding: 48px 20px; }
+    h1 { font-size: 1.7rem; margin: 0 0 6px; }
+    p.sub { color: var(--muted); margin: 0 0 28px; line-height: 1.5; }
+    .card {
+      background: #fff; border-radius: 14px; padding: 28px;
+      box-shadow: 0 4px 24px rgba(15,23,42,.08);
+    }
+    .drop {
+      border: 2px dashed #cbd5e1; border-radius: 12px; padding: 34px 20px;
+      text-align: center; cursor: pointer; transition: .15s; background: #f8fafc;
+    }
+    .drop:hover, .drop.drag { border-color: var(--blue); background: #eff6ff; }
+    .drop strong { color: var(--blue); }
+    #filename { margin-top: 12px; font-size: .9rem; color: var(--ink); font-weight: 600; }
+    input[type=file] { display: none; }
+    button {
+      margin-top: 18px; width: 100%; padding: 13px; border: 0; border-radius: 10px;
+      background: var(--blue); color: #fff; font-size: 1rem; font-weight: 600; cursor: pointer;
+    }
+    button:disabled { background: #94a3b8; cursor: not-allowed; }
+    .hint { margin-top: 18px; font-size: .82rem; color: var(--muted); line-height: 1.5; }
+    .hint code { background: #f1f5f9; padding: 1px 6px; border-radius: 5px; }
+    .bar-wrap { margin-top: 22px; display: none; }
+    .bar-bg { background: #e2e8f0; border-radius: 999px; height: 12px; overflow: hidden; }
+    .bar { background: var(--blue); height: 100%; width: 0%; transition: width .3s; }
+    .status { margin-top: 10px; font-size: .9rem; color: var(--muted); text-align: center; }
+    .error { margin-top: 14px; color: #dc2626; font-size: .9rem; }
+    .done-box { margin-top: 22px; text-align: center; display: none; }
+    .download {
+      display: inline-block; margin-top: 6px; padding: 12px 22px; background: #16a34a;
+      color: #fff; border-radius: 10px; text-decoration: none; font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Firmen-Anreicherung</h1>
+    <p class="sub">
+      Excel mit Firmen hochladen &rarr; Ergebnis-Excel mit
+      <strong>HQ-Land</strong>, <strong>Kurzbeschreibung</strong> und
+      <strong>Mitarbeiteranzahl</strong> herunterladen.
+    </p>
+
+    <div class="card">
+      <form id="form">
+        <label class="drop" id="drop">
+          <div>📄 Excel hierher ziehen oder <strong>auswählen</strong></div>
+          <div id="filename"></div>
+          <input type="file" id="file" name="file" accept=".xlsx,.xls">
+        </label>
+        <button type="submit" id="submit" disabled>Anreicherung starten</button>
+      </form>
+
+      <div class="bar-wrap" id="barWrap">
+        <div class="bar-bg"><div class="bar" id="bar"></div></div>
+        <div class="status" id="status">Wird verarbeitet …</div>
+      </div>
+
+      <div class="done-box" id="doneBox">
+        <div class="status">✅ Fertig!</div>
+        <a class="download" id="download" href="#">⬇ Ergebnis-Excel herunterladen</a>
+      </div>
+
+      <div class="error" id="error"></div>
+
+      <div class="hint">
+        Die Excel braucht eine Spalte <code>Name</code> und/oder <code>Webseite</code>.
+        Die Daten stammen aus kostenlosem Web-Scraping (Firmenwebseite + Suchmaschine)
+        und sind Richtwerte – bitte stichprobenartig prüfen.
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const fileInput = document.getElementById('file');
+    const drop = document.getElementById('drop');
+    const filename = document.getElementById('filename');
+    const submit = document.getElementById('submit');
+    const form = document.getElementById('form');
+    const barWrap = document.getElementById('barWrap');
+    const bar = document.getElementById('bar');
+    const statusEl = document.getElementById('status');
+    const errorEl = document.getElementById('error');
+    const doneBox = document.getElementById('doneBox');
+    const download = document.getElementById('download');
+
+    function setFile(f) {
+      if (f) { filename.textContent = f.name; submit.disabled = false; }
+    }
+    fileInput.addEventListener('change', () => setFile(fileInput.files[0]));
+    ['dragover','dragenter'].forEach(e => drop.addEventListener(e, ev => {
+      ev.preventDefault(); drop.classList.add('drag');
+    }));
+    ['dragleave','drop'].forEach(e => drop.addEventListener(e, ev => {
+      ev.preventDefault(); drop.classList.remove('drag');
+    }));
+    drop.addEventListener('drop', ev => {
+      if (ev.dataTransfer.files.length) {
+        fileInput.files = ev.dataTransfer.files;
+        setFile(ev.dataTransfer.files[0]);
+      }
+    });
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      errorEl.textContent = '';
+      doneBox.style.display = 'none';
+      if (!fileInput.files.length) return;
+
+      submit.disabled = true;
+      submit.textContent = 'Lädt hoch …';
+
+      const fd = new FormData();
+      fd.append('file', fileInput.files[0]);
+
+      let res, data;
+      try {
+        res = await fetch('/upload', { method: 'POST', body: fd });
+        data = await res.json();
+      } catch {
+        errorEl.textContent = 'Verbindungsfehler.'; resetBtn(); return;
+      }
+      if (!res.ok) { errorEl.textContent = data.error || 'Fehler beim Upload.'; resetBtn(); return; }
+
+      barWrap.style.display = 'block';
+      submit.textContent = 'Verarbeitung läuft …';
+      poll(data.job_id, data.total);
+    });
+
+    function resetBtn() {
+      submit.disabled = false;
+      submit.textContent = 'Anreicherung starten';
+    }
+
+    async function poll(jobId, total) {
+      try {
+        const r = await fetch('/progress/' + jobId);
+        const p = await r.json();
+        const pct = total ? Math.round((p.done / total) * 100) : 0;
+        bar.style.width = pct + '%';
+        statusEl.textContent = `${p.done} / ${total} Firmen verarbeitet (${pct}%)`;
+        if (p.status === 'done') {
+          statusEl.textContent = `Alle ${total} Firmen verarbeitet.`;
+          download.href = '/download/' + jobId;
+          doneBox.style.display = 'block';
+          resetBtn();
+          return;
+        }
+      } catch { /* weiter pollen */ }
+      setTimeout(() => poll(jobId, total), 1500);
+    }
+  </script>
+</body>
+</html>
